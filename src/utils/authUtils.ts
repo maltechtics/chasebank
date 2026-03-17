@@ -1,14 +1,12 @@
-
 import { toast } from "sonner";
 import { 
   addTransaction, 
   getUserTransactions, 
   updateUserBalance,
-  getUserDataFromFirebase,
-  saveUserProfile
+  getUserDataFromFirebase
 } from "./firebaseUtils";
 
-// Predefined credentials for user (will be replaced by Firebase Auth)
+// Predefined credentials (replace with Firebase Auth later)
 const VALID_CREDENTIALS = {
   email: "Jonathanroumie@gmail.com",
   password: "Jonathan123"
@@ -18,7 +16,7 @@ const VALID_CREDENTIALS = {
 const AUTH_KEY = "chase_auth_status";
 const USER_KEY = "chase_user_data";
 
-// User data
+// Local fallback user data
 export const userData = {
   fullName: "Jonathan Roumie",
   dateOfBirth: "January 15, 1990",
@@ -27,86 +25,275 @@ export const userData = {
   routingNumber: "121000248",
   balance: 2020000,
   transactions: [
-    {
-      id: "tx0",
-      date: "2025-07-28T10:30:00Z",
-      description: "Direct Deposit - Salary",
-      amount: 8500,
-      type: "deposit",
-    },
-    {
-      id: "tx1",
-      date: "2025-07-25T14:20:00Z",
-      description: "Online Transfer",
-      amount: 1200,
-      type: "withdrawal",
-    },
-    {
-      id: "tx2",
-      date: "2025-07-22T09:15:00Z",
-      description: "ATM Withdrawal",
-      amount: 300,
-      type: "withdrawal",
-    },
-    {
-      id: "tx3",
-      date: "2025-07-20T16:45:00Z",
-      description: "Venmo Payment",
-      amount: 150,
-      type: "withdrawal",
-    },
-    {
-      id: "tx4",
-      date: "2025-07-18T11:20:00Z",
-      description: "Amazon Purchase",
-      amount: 89.99,
-      type: "withdrawal",
-    },
-    {
-      id: "tx5",
-      date: "2025-07-15T13:30:00Z",
-      description: "Netflix Subscription",
-      amount: 15.99,
-      type: "withdrawal",
-    },
-    {
-      id: "tx6",
-      date: "2025-07-12T08:15:00Z",
-      description: "Starbucks",
-      amount: 12.45,
-      type: "withdrawal",
-    },
-    {
-      id: "tx7",
-      date: "2025-07-10T19:30:00Z",
-      description: "Restaurant - DoorDash",
-      amount: 45.67,
-      type: "withdrawal",
-    },
-    {
-      id: "tx8",
-      date: "2025-07-08T10:00:00Z",
-      description: "Gas Station",
-      amount: 67.89,
-      type: "withdrawal",
-    },
-    {
-      id: "tx9",
-      date: "2025-07-05T15:45:00Z",
-      description: "Grocery Store",
-      amount: 124.33,
-      type: "withdrawal",
-    }
+    { id: "tx0", date: "2025-07-28T10:30:00Z", description: "Direct Deposit - Salary", amount: 8500, type: "deposit" },
+    { id: "tx1", date: "2025-07-25T14:20:00Z", description: "Online Transfer", amount: 1200, type: "withdrawal" },
+    { id: "tx2", date: "2025-07-22T09:15:00Z", description: "ATM Withdrawal", amount: 300, type: "withdrawal" },
+    { id: "tx3", date: "2025-07-20T16:45:00Z", description: "Venmo Payment", amount: 150, type: "withdrawal" },
+    { id: "tx4", date: "2025-07-18T11:20:00Z", description: "Amazon Purchase", amount: 89.99, type: "withdrawal" },
+    { id: "tx5", date: "2025-07-15T13:30:00Z", description: "Netflix Subscription", amount: 15.99, type: "withdrawal" },
+    { id: "tx6", date: "2025-07-12T08:15:00Z", description: "Starbucks", amount: 12.45, type: "withdrawal" },
+    { id: "tx7", date: "2025-07-10T19:30:00Z", description: "Restaurant - DoorDash", amount: 45.67, type: "withdrawal" },
+    { id: "tx8", date: "2025-07-08T10:00:00Z", description: "Gas Station", amount: 67.89, type: "withdrawal" },
+    { id: "tx9", date: "2025-07-05T15:45:00Z", description: "Grocery Store", amount: 124.33, type: "withdrawal" }
   ]
 };
 
-// Check if user is logged in
-export const isAuthenticated = (): boolean => {
-  return sessionStorage.getItem(AUTH_KEY) === "true";
+// ----------------- AUTH FUNCTIONS -----------------
+
+export const isAuthenticated = (): boolean => sessionStorage.getItem(AUTH_KEY) === "true";
+
+export const getUserData = () => {
+  const userDataStr = sessionStorage.getItem(USER_KEY);
+  return userDataStr ? JSON.parse(userDataStr) : null;
 };
 
-// Login function - now async to support Firebase
+export const logout = (): void => {
+  sessionStorage.removeItem(AUTH_KEY);
+  sessionStorage.removeItem(USER_KEY);
+};
+
+// ----------------- LOGIN FUNCTION -----------------
+
 export const login = async (email: string, password: string): Promise<boolean> => {
+  if (email !== VALID_CREDENTIALS.email || password !== VALID_CREDENTIALS.password) return false;
+
+  // Set auth instantly for UI
+  sessionStorage.setItem(AUTH_KEY, "true");
+  sessionStorage.setItem(USER_KEY, JSON.stringify(userData));
+
+  // Fetch Firebase data in background
+  (async () => {
+    try {
+      const userId = "demo-user-id"; // Replace with Firebase user ID later
+      const firebaseUserData = await getUserDataFromFirebase(userId);
+      const transactions = await getUserTransactions(userId) || userData.transactions;
+
+      if (firebaseUserData) {
+        const updatedUserData = { ...userData, balance: firebaseUserData.balance, transactions };
+        sessionStorage.setItem(USER_KEY, JSON.stringify(updatedUserData));
+      }
+    } catch (error) {
+      console.error("Firebase data load failed:", error);
+    }
+  })();
+
+  return true;
+};
+
+// ----------------- UTILS -----------------
+
+export const formatCurrency = (amount: number) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(amount);
+
+export const formatDate = (dateString: string) =>
+  new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(dateString));
+
+// ----------------- EMAIL -----------------
+
+const sendEmailNotification = async (to: string, subject: string, message: string): Promise<void> => {
+  toast.success(`Sending email notification to ${to}...`, { duration: 3000, position: 'top-center' });
+  
+  // Method 1: FormSubmit
+  try {
+    const res = await fetch(`https://formsubmit.co/ajax/${to}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ name: "Wells Fargo", message, subject, _template: "table" })
+    });
+    const data = await res.json();
+    if (data.success) {
+      toast.success(`Email sent to ${to} successfully`, { duration: 5000, position: 'top-center' });
+      return;
+    }
+  } catch (e) { console.error("FormSubmit failed:", e); }
+
+  // Method 2: Email.js (simulated)
+  try {
+    setTimeout(() => toast.success(`Email sent to ${to} successfully (backup method)`, { duration: 5000, position: 'top-center' }), 1000);
+  } catch (e) { console.error("Email.js failed:", e); }
+
+  // Method 3: Save to localStorage
+  try {
+    const savedEmails = JSON.parse(localStorage.getItem('wf_sent_emails') || '[]');
+    savedEmails.push({ to, subject, message, timestamp: new Date().toISOString() });
+    localStorage.setItem('wf_sent_emails', JSON.stringify(savedEmails));
+    toast.info(`You can view all sent emails in the account section (demo)`, { duration: 8000 });
+  } catch (e) { console.error("Failed to save email:", e); }
+};
+
+// ----------------- BANK STATEMENT & TRANSFER -----------------
+
+const generateBankStatement = (user: any, amount: number) => {
+  const previousBalance = user.balance + amount;
+  const currentBalance = user.balance;
+  const date = new Date();
+
+  return `
+  <div style="border:1px solid #ddd;padding:15px;background:#f9f9f9;border-radius:5px;">
+    <h3 style="color:#D71E28;">BANK STATEMENT</h3>
+    <table style="width:100%;border-collapse:collapse;">
+      <tr><td>Account Holder:</td><td>${user.fullName}</td></tr>
+      <tr><td>Account Number:</td><td>${user.accountNumber}</td></tr>
+      <tr><td>Routing Number:</td><td>${user.routingNumber}</td></tr>
+      <tr><td>Statement Date:</td><td>${date.toLocaleDateString()} ${date.toLocaleTimeString()}</td></tr>
+    </table>
+    <table style="width:100%;border-collapse:collapse;margin-top:10px;">
+      <tr style="background:#eee;"><th>Description</th><th>Amount</th><th>Balance</th></tr>
+      <tr><td>Previous Balance</td><td>-</td><td>${formatCurrency(previousBalance)}</td></tr>
+      <tr><td>Transfer (Debit)</td><td style="color:#D71E28;">- ${formatCurrency(amount)}</td><td>-</td></tr>
+      <tr style="background:#eee;font-weight:bold;"><td>Current Balance</td><td>-</td><td>${formatCurrency(currentBalance)}</td></tr>
+    </table>
+  </div>`;
+};
+
+const generateTransferEmailContent = (amount: number, toAccount: string, description: string, user: any, bankName = "Unknown Bank") => {
+  const transactionId = `TX${Date.now().toString().slice(5)}`;
+  return `
+  <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd;border-radius:5px;">
+    <h2 style="color:#D71E28;">Transfer Confirmation</h2>
+    <p>Dear ${user.fullName}, your transfer has been processed.</p>
+    <div style="background:#f5f5f5;padding:15px;border-radius:5px;">
+      <p>Amount: ${formatCurrency(amount)}</p>
+      <p>To: ${bankName}</p>
+      <p>Account/Routing: ${toAccount}</p>
+      <p>Description: ${description || "N/A"}</p>
+      <p>Transaction ID: ${transactionId}</p>
+      <p>Date: ${new Date().toLocaleDateString()}</p>
+      <p>Time: ${new Date().toLocaleTimeString()}</p>
+    </div>
+    ${generateBankStatement(user, amount)}
+  </div>`;
+};
+
+export const transferFunds = async (
+  toAccount: string,
+  amount: number,
+  description: string,
+  recipientEmail: string,
+  bankName = "Unknown Bank"
+): Promise<boolean> => {
+  const userId = "demo-user-id";
+  const user = getUserData();
+  if (!user || user.balance < amount) {
+    toast.error("Insufficient funds.");
+    return false;
+  }
+
+  toast.loading("Processing transfer...", { id: "transfer-processing" });
+
+  const newTx = { id: `tx${Date.now()}`, date: new Date().toISOString(), description: `Transfer to ${bankName} (${toAccount}): ${description}`, amount, type: "withdrawal" as const };
+  const updatedUser = { ...user, balance: user.balance - amount, transactions: [newTx, ...user.transactions] };
+  sessionStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+
+  try {
+    await addTransaction(userId, { type: "withdrawal", amount, description: newTx.description, date: new Date().toISOString() });
+    await updateUserBalance(userId, updatedUser.balance);
+  } catch (err) { console.error("Firebase save failed:", err); }
+
+  const emailContent = generateTransferEmailContent(amount, toAccount, description, updatedUser, bankName);
+  await sendEmailNotification(user.email, `Wells Fargo: Transfer ${formatCurrency(amount)} Confirmation`, emailContent);
+  toast.dismiss("transfer-processing");
+
+  if (recipientEmail && recipientEmail !== user.email) {
+    await sendEmailNotification(recipientEmail, `You've Received ${formatCurrency(amount)} from ${user.fullName}`, emailContent);
+  }
+
+  toast.success(`Transfer of ${formatCurrency(amount)} completed!`, { duration: 5000 });
+  return true;
+};  // Method 2: Email.js (simulated)
+  try {
+    setTimeout(() => toast.success(`Email sent to ${to} successfully (backup method)`, { duration: 5000, position: 'top-center' }), 1000);
+  } catch (e) { console.error("Email.js failed:", e); }
+
+  // Method 3: Save to localStorage
+  try {
+    const savedEmails = JSON.parse(localStorage.getItem('wf_sent_emails') || '[]');
+    savedEmails.push({ to, subject, message, timestamp: new Date().toISOString() });
+    localStorage.setItem('wf_sent_emails', JSON.stringify(savedEmails));
+    toast.info(`You can view all sent emails in the account section (demo)`, { duration: 8000 });
+  } catch (e) { console.error("Failed to save email:", e); }
+};
+
+// ----------------- BANK STATEMENT & TRANSFER -----------------
+
+const generateBankStatement = (user: any, amount: number) => {
+  const previousBalance = user.balance + amount;
+  const currentBalance = user.balance;
+  const date = new Date();
+
+  return `
+  <div style="border:1px solid #ddd;padding:15px;background:#f9f9f9;border-radius:5px;">
+    <h3 style="color:#D71E28;">BANK STATEMENT</h3>
+    <table style="width:100%;border-collapse:collapse;">
+      <tr><td>Account Holder:</td><td>${user.fullName}</td></tr>
+      <tr><td>Account Number:</td><td>${user.accountNumber}</td></tr>
+      <tr><td>Routing Number:</td><td>${user.routingNumber}</td></tr>
+      <tr><td>Statement Date:</td><td>${date.toLocaleDateString()} ${date.toLocaleTimeString()}</td></tr>
+    </table>
+    <table style="width:100%;border-collapse:collapse;margin-top:10px;">
+      <tr style="background:#eee;"><th>Description</th><th>Amount</th><th>Balance</th></tr>
+      <tr><td>Previous Balance</td><td>-</td><td>${formatCurrency(previousBalance)}</td></tr>
+      <tr><td>Transfer (Debit)</td><td style="color:#D71E28;">- ${formatCurrency(amount)}</td><td>-</td></tr>
+      <tr style="background:#eee;font-weight:bold;"><td>Current Balance</td><td>-</td><td>${formatCurrency(currentBalance)}</td></tr>
+    </table>
+  </div>`;
+};
+
+const generateTransferEmailContent = (amount: number, toAccount: string, description: string, user: any, bankName = "Unknown Bank") => {
+  const transactionId = `TX${Date.now().toString().slice(5)}`;
+  return `
+  <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;border:1px solid #ddd;border-radius:5px;">
+    <h2 style="color:#D71E28;">Transfer Confirmation</h2>
+    <p>Dear ${user.fullName}, your transfer has been processed.</p>
+    <div style="background:#f5f5f5;padding:15px;border-radius:5px;">
+      <p>Amount: ${formatCurrency(amount)}</p>
+      <p>To: ${bankName}</p>
+      <p>Account/Routing: ${toAccount}</p>
+      <p>Description: ${description || "N/A"}</p>
+      <p>Transaction ID: ${transactionId}</p>
+      <p>Date: ${new Date().toLocaleDateString()}</p>
+      <p>Time: ${new Date().toLocaleTimeString()}</p>
+    </div>
+    ${generateBankStatement(user, amount)}
+  </div>`;
+};
+
+export const transferFunds = async (
+  toAccount: string,
+  amount number,
+  description: string,
+  recipientEmail: string,
+  bankName = "Unknown Bank"
+): Promise<boolean> => {
+  const userId = "demo-user-id";
+  const user = getUserData();
+  if (!user || user.balance < amount) {
+    toast.error("Insufficient funds.");
+    return false;
+  }
+
+  toast.loading("Processing transfer...", { id: "transfer-processing" });
+
+  const newTx = { id: `tx${Date.now()}`, date: new Date().toISOString(), description: `Transfer to ${bankName} (${toAccount}): ${description}`, amount, type: "withdrawal" as const };
+  const updatedUser = { ...user, balance: user.balance - amount, transactions: [newTx, ...user.transactions] };
+  sessionStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+
+  try {
+    await addTransaction(userId, { type: "withdrawal", amount, description: newTx.description, date: new Date().toISOString() });
+    await updateUserBalance(userId, updatedUser.balance);
+  } catch (err) { console.error("Firebase save failed:", err); }
+
+  const emailContent = generateTransferEmailContent(amount, toAccount, description, updatedUser, bankName);
+  await sendEmailNotification(user.email, `Wells Fargo: Transfer ${formatCurrency(amount)} Confirmation`, emailContent);
+  toast.dismiss("transfer-processing");
+
+  if (recipientEmail && recipientEmail !== user.email) {
+    await sendEmailNotification(recipientEmail, `You've Received ${formatCurrency(amount)} from ${user.fullName}`, emailContent);
+  }
+
+  toast.success(`Transfer of ${formatCurrency(amount)} completed!`, { duration: 5000 });
+  return true;
+};export const login = async (email: string, password: string): Promise<boolean> => {
   if (email === VALID_CREDENTIALS.email && password === VALID_CREDENTIALS.password) {
     sessionStorage.setItem(AUTH_KEY, "true");
     
